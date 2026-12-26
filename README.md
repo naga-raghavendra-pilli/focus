@@ -19,6 +19,12 @@ If a permission switch is greyed out, open **App info** for Focus, tap the three
 
 Updates install over the old version and keep your settings.
 
+Only install Focus from this repository. [SECURITY.md](SECURITY.md) explains how to check a download and report a problem.
+
 ## Build
 
 GitHub builds, tests and signs the APK on every push to `main`. The app is in `app/`; the blocking logic, with no Android code, is in `core/`. Run the tests with `./gradlew :core:test :app:testDebugUnitTest`.
+
+## Licences of included work
+
+The Barlow Condensed font uses the SIL Open Font License. The AndroidX and Kotlin libraries use the Apache License 2.0. Both texts are in `app/src/main/assets/` and inside the app.

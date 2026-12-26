@@ -5,7 +5,6 @@ plugins {
 }
 
 val buildNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-val keystorePath: String? = System.getenv("KEYSTORE_FILE")
 
 android {
     namespace = "com.focus.app"
@@ -17,22 +16,12 @@ android {
         minSdk = 29
         targetSdk = 37
         versionCode = buildNumber
-        versionName = "0.4.$buildNumber"
-    }
-    signingConfigs {
-        if (keystorePath != null) {
-            create("release") {
-                storeFile = file(keystorePath)
-                storePassword = System.getenv("KEYSTORE_PASSWORD")
-                keyAlias = "focus"
-                keyPassword = System.getenv("KEYSTORE_PASSWORD")
-            }
-        }
+        versionName = "0.5.$buildNumber"
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            signingConfig = signingConfigs.findByName("release")
+            // Left unsigned: the release job signs it, away from build plugins and libraries.
         }
     }
     compileOptions {
