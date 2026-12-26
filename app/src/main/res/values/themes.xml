@@ -1,0 +1,6 @@
+<resources>
+    <color name="night">#17212F</color>
+    <style name="Theme.Focus" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/night</item>
+    </style>
+</resources>
