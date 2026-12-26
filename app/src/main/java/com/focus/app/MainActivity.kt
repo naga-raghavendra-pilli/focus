@@ -22,8 +22,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -32,6 +35,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -41,8 +45,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.focus.core.StudyRules
 import java.text.DateFormat
 import java.util.Date
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -63,7 +69,7 @@ class MainActivity : ComponentActivity() {
                 ),
             ) {
                 Surface(Modifier.fillMaxSize()) {
-                    StepOneScreen(::askNotifications, ::openSettings)
+                    PlainScreen(::askNotifications, ::openSettings)
                 }
             }
         }
@@ -107,7 +113,7 @@ class MainActivity : ComponentActivity() {
 
 @SuppressLint("BatteryLife") // Personal app; blocking has to survive long idle periods.
 @Composable
-private fun StepOneScreen(askNotifications: () -> Unit, openSettings: (String) -> Unit) {
+private fun PlainScreen(askNotifications: () -> Unit, openSettings: (String) -> Unit) {
     val context = LocalContext.current
     val store = remember { Store(context) }
     var permissions by remember { mutableStateOf(Phone.permissions(context)) }
@@ -115,6 +121,16 @@ private fun StepOneScreen(askNotifications: () -> Unit, openSettings: (String) -
     var wanted by remember { mutableStateOf(store.blockingOn) }
     var blocked by remember { mutableStateOf(store.blockList) }
     var log by remember { mutableStateOf(store.coverLog) }
+    var study by remember { mutableStateOf(StudyTimer.sync(context)) }
+    var minutes by remember { mutableIntStateOf(25) }
+    var askToEnd by remember { mutableStateOf(false) }
+    var remaining by remember { mutableStateOf(0L) }
+    val studiedToday by produceState(0L, study?.id) {
+        while (true) {
+            value = withContext(Dispatchers.IO) { FocusDatabase.get(context).studiedTodayMs() }
+            delay(5_000)
+        }
+    }
     val apps by produceState<List<InstalledApp>?>(null) {
         value = withContext(Dispatchers.IO) { Phone.installedApps(context) }
     }
@@ -124,8 +140,28 @@ private fun StepOneScreen(askNotifications: () -> Unit, openSettings: (String) -
             permissions = Phone.permissions(context)
             running = BlockService.running
             log = store.coverLog
-            delay(1_000)
+            wanted = store.blockingOn
+            study = StudyTimer.sync(context)
+            remaining = study?.remainingMs(StudyTimer.now(context)) ?: 0
+            delay(500)
         }
+    }
+
+    if (askToEnd && study != null) {
+        AlertDialog(
+            onDismissRequest = { askToEnd = false },
+            title = { Text("End the study timer?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    StudyTimer.endEarly(context)
+                    study = null
+                    askToEnd = false
+                }) { Text("End it") }
+            },
+            dismissButton = {
+                TextButton(onClick = { askToEnd = false }) { Text("Keep studying") }
+            },
+        )
     }
 
     LazyColumn(
@@ -143,6 +179,40 @@ private fun StepOneScreen(askNotifications: () -> Unit, openSettings: (String) -
             }
             Text(status, color = if (status.startsWith("Warning")) Color(0xFFFF8A7A) else Color.Unspecified)
         }
+        item { Heading("Study timer") }
+        if (study != null) {
+            item {
+                Text(StudyRules.clock(remaining), style = MaterialTheme.typography.displayLarge)
+                OutlinedButton(onClick = { askToEnd = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("End early")
+                }
+            }
+        } else {
+            item {
+                Text("$minutes minutes", style = MaterialTheme.typography.headlineMedium)
+                Slider(
+                    value = minutes.toFloat(),
+                    onValueChange = { minutes = StudyRules.clampMinutes(it.roundToInt()) },
+                    valueRange = StudyRules.MIN_MINUTES.toFloat()..StudyRules.MAX_MINUTES.toFloat(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    StudyRules.PRESETS.forEach { preset ->
+                        OutlinedButton(onClick = { minutes = preset }) { Text("$preset") }
+                    }
+                }
+                Button(
+                    onClick = {
+                        StudyTimer.start(context, minutes)
+                        study = StudyTimer.sync(context)
+                        remaining = study?.remainingMs(StudyTimer.now(context)) ?: 0
+                    },
+                    enabled = permissions.canBlock,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Start studying") }
+                MissingPermissions(permissions)
+            }
+        }
+        item { Text("Studied today: ${studiedToday / 60_000} min") }
         item { Heading("Permissions") }
         item {
             PermissionRow("Usage access", permissions.usageAccess) {
@@ -175,9 +245,18 @@ private fun StepOneScreen(askNotifications: () -> Unit, openSettings: (String) -
                     store.blockingOn = wanted
                     if (wanted) BlockService.start(context) else BlockService.stop(context)
                 },
-                enabled = active || permissions.canBlock,
+                enabled = if (active) study == null else permissions.canBlock,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (active) "Stop blocking" else "Start blocking") }
+            ) {
+                Text(
+                    when {
+                        active && study != null -> "Locked until the timer ends"
+                        active -> "Stop blocking"
+                        else -> "Start blocking"
+                    },
+                )
+            }
+            MissingPermissions(permissions)
         }
 
         item {
@@ -200,6 +279,8 @@ private fun StepOneScreen(askNotifications: () -> Unit, openSettings: (String) -
                 Text(app.label, Modifier.weight(1f))
                 Switch(
                     checked = app.packageName in blocked,
+                    // Apps can be added while studying, but not released.
+                    enabled = study == null || app.packageName !in blocked,
                     onCheckedChange = { on ->
                         blocked = if (on) blocked + app.packageName else blocked - app.packageName
                         store.blockList = blocked
@@ -208,6 +289,15 @@ private fun StepOneScreen(askNotifications: () -> Unit, openSettings: (String) -
             }
         }
     }
+}
+
+@Composable
+private fun MissingPermissions(permissions: Permissions) {
+    val missing = listOfNotNull(
+        "Usage access".takeIf { !permissions.usageAccess },
+        "Display over other apps".takeIf { !permissions.overlay },
+    )
+    if (missing.isNotEmpty()) Text("First turn on: ${missing.joinToString(" and ")}.")
 }
 
 @Composable

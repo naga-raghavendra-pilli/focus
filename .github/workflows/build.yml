@@ -62,7 +62,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v0.1.${{ github.run_number }}
+          TAG: v0.2.${{ github.run_number }}
         run: |
           gh run download "$GITHUB_RUN_ID" -n apk
           gh release create "$TAG" Focus.apk --target "$GITHUB_SHA" --title "Focus $TAG" \

@@ -1,8 +1,6 @@
 package com.focus.app
 
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.app.Service
 import android.content.BroadcastReceiver
@@ -19,14 +17,18 @@ import android.util.Log
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.focus.core.BlockPolicy
+import com.focus.core.Countdown
 import com.focus.core.EventWindow
 import com.focus.core.ForegroundTracker
+import kotlin.math.abs
 
 /** Looks once a second at which app is in front and covers it if it is on the block list. */
 class BlockService : Service() {
     private val handler = Handler(Looper.getMainLooper())
-    private val tracker = ForegroundTracker()
-    private val window = EventWindow()
+    private var tracker = ForegroundTracker()
+    private var window = EventWindow()
+    private var watched: Set<String> = emptySet()
+    private var shownStudy: Countdown? = null
     private lateinit var store: Store
     private lateinit var reader: UsageEventReader
     private lateinit var cover: Cover
@@ -36,6 +38,7 @@ class BlockService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             try {
+                syncStudy()
                 check()
             } catch (e: RuntimeException) {
                 // One failed look must not end the blocking.
@@ -47,7 +50,12 @@ class BlockService : Service() {
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_OFF) handler.removeCallbacks(tick) else resume()
+            when (intent.action) {
+                Intent.ACTION_SCREEN_OFF -> handler.removeCallbacks(tick)
+                // Re-save the timer's end at once, in case a restart follows.
+                Intent.ACTION_TIME_CHANGED -> syncStudy()
+                else -> resume()
+            }
         }
     }
 
@@ -63,17 +71,19 @@ class BlockService : Service() {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_TIME_CHANGED)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val study = StudyTimer.sync(this)
         try {
             ServiceCompat.startForeground(
                 this,
-                NOTIFICATION_ID,
-                notification(),
+                Notices.ONGOING_ID,
+                Notices.ongoing(this, study),
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
             )
         } catch (e: RuntimeException) {
@@ -86,6 +96,8 @@ class BlockService : Service() {
             return START_NOT_STICKY
         }
         running = true
+        shownStudy = study
+        study?.let(::wakeAtEnd)
         if (getSystemService(PowerManager::class.java).isInteractive) resume()
         return START_STICKY
     }
@@ -108,18 +120,52 @@ class BlockService : Service() {
         handler.post(tick)
     }
 
+    /** Keeps the notification and the end alarm in step with the saved timer. */
+    private fun syncStudy() {
+        val study = StudyTimer.sync(this)
+        val shown = shownStudy
+        val same = study?.id == shown?.id &&
+            abs((study?.endWallMs ?: 0) - (shown?.endWallMs ?: 0)) <= 1_000
+        if (same) return
+        shownStudy = study
+        Notices.update(this, study)
+        study?.let(::wakeAtEnd)
+    }
+
+    private fun wakeAtEnd(study: Countdown) {
+        val alarms = getSystemService(AlarmManager::class.java)
+        val wake = PendingIntent.getForegroundService(
+            this, 0, Intent(this, BlockService::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val type = AlarmManager.ELAPSED_REALTIME_WAKEUP
+        try {
+            alarms.setExactAndAllowWhileIdle(type, study.endElapsedMs, wake)
+        } catch (e: SecurityException) {
+            Log.w("Focus", "Exact alarms not allowed; the end may be announced late", e)
+            alarms.setAndAllowWhileIdle(type, study.endElapsedMs, wake)
+        }
+    }
+
     private fun check() {
         if (!Phone.permissions(this).canBlock) {
             cover.hide()
             return
         }
+        val blockList = store.blockList
+        val keep = blockList + home
+        if (keep != watched) {
+            // Names of unlisted apps were not kept, so look again with the new list.
+            watched = keep
+            tracker = ForegroundTracker()
+            window = EventWindow()
+        }
         val now = System.currentTimeMillis()
-        val events = reader.read(window.startFor(now), now + 1_000)
+        val events = reader.read(window.startFor(now), now + 1_000, keep)
         window.onEvents(events)
         tracker.apply(events, home)
 
         val front = tracker.inFront()
-        val target = BlockPolicy.appToCover(front.keys, store.blockList, neverBlock)
+        val target = BlockPolicy.appToCover(front.keys, blockList, neverBlock)
         if (target == null) {
             cover.hide()
         } else if (cover.coveredApp != target && cover.show(target)) {
@@ -138,26 +184,8 @@ class BlockService : Service() {
         )
     }
 
-    private fun notification(): Notification {
-        getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel(CHANNEL, "Blocking", NotificationManager.IMPORTANCE_LOW),
-        )
-        val open = PendingIntent.getActivity(
-            this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
-        )
-        return Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Focus is on")
-            .setContentText("Apps on your block list are closed.")
-            .setContentIntent(open)
-            .setOngoing(true)
-            .build()
-    }
-
     companion object {
         private const val CHECK_EVERY_MS = 1_000L
-        private const val CHANNEL = "blocking"
-        private const val NOTIFICATION_ID = 1
 
         /** Same process as the screen, so it is false whenever the service is gone. */
         @Volatile

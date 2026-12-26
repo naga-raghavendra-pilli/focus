@@ -2,6 +2,7 @@ package com.focus.app
 
 import android.content.Context
 import androidx.core.content.edit
+import com.focus.core.Countdown
 
 /** Small on-device settings for step 1. Room takes over when there are sessions to keep. */
 class Store(context: Context) {
@@ -14,6 +15,11 @@ class Store(context: Context) {
     var blockList: Set<String>
         get() = prefs.getStringSet("blockList", null)?.toSet() ?: setOf("com.instagram.android")
         set(value) = prefs.edit { putStringSet("blockList", value.toSet()) }
+
+    /** Written straight to disk, so a sudden restart cannot lose it. */
+    var studyTimer: Countdown?
+        get() = Countdown.decode(prefs.getString("studyTimer", null))
+        set(value) = prefs.edit(commit = true) { putString("studyTimer", value?.encode()) }
 
     /** Newest first: "wall-clock ms|package|ms from opening to cover". */
     var coverLog: List<String>
