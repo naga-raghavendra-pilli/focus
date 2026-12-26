@@ -38,8 +38,10 @@ private val Steel = Color(0xFFB9C6CF)
 
 private fun path(data: String): Path = PathParser().parsePathString(data).toPath()
 
-private val coatShape = path("M36,280 C36,230 40,184 52,166 C62,154 82,150 100,148 C118,150 138,154 148,166 C160,184 164,230 164,280 Z")
-private val coatRight = path("M100,150 C118,150 138,154 148,166 C160,184 164,230 164,280 L104,280 Z")
+private val coatShape = path("M30,326 C38,280 40,200 50,168 C60,155 82,150 100,148 C118,150 140,155 150,168 C160,200 162,280 170,326 C140,333 60,333 30,326 Z")
+private val coatRight = path("M100,150 C118,150 140,155 150,168 C160,200 162,280 170,326 C150,330 126,331 106,331 Z")
+private val trousers = path("M66,322 L97,322 L95,350 L70,350 Z M105,322 L134,322 L130,350 L107,350 Z")
+private val shoes = path("M60,356 C60,348 72,345 95,347 L95,356 Z M107,347 C128,345 140,348 140,356 L107,356 Z")
 private val shirtShape = path("M84,146 L116,146 L101,194 Z")
 private val tie = path("M97,154 L103,154 L105,178 L100,190 L95,178 Z")
 private val lapelLeft = path("M80,138 L68,156 L78,166 L74,174 L101,212 L101,196 Z")
@@ -49,24 +51,28 @@ private val face = path("M69,78 C69,54 82,46 100,46 C118,46 131,54 131,78 C131,1
 private val hairBack = path("M64,88 C58,56 72,32 102,32 C130,32 142,56 136,88 L130,90 L128,64 L72,64 L70,90 Z")
 private val hairFront = path("M67,72 C68,46 90,34 112,38 C128,40 135,54 133,74 C127,62 117,57 105,58 C90,60 76,60 67,72 Z")
 
-/** Silas, the night locksmith. Drawn on a 200 by 280 grid. */
+/** Silas, the night locksmith. Drawn on a 200 by 360 grid. */
 @Composable
 fun Silas(mood: Mood, height: Dp, modifier: Modifier = Modifier) {
     Canvas(
-        modifier.height(height).aspectRatio(200f / 280f)
+        modifier.height(height).aspectRatio(200f / 360f)
             .semantics { contentDescription = "Silas, ${mood.name.lowercase()}" },
     ) {
-        scale(size.width / 200f, size.height / 280f, Offset.Zero) { drawSilas(mood) }
+        scale(size.width / 200f, size.height / 360f, Offset.Zero) { drawSilas(mood) }
     }
 }
 
 private fun DrawScope.drawSilas(mood: Mood) {
     drawPath(hairBack, HairShade)
+    drawPath(trousers, CoatEdge)
+    drawPath(shoes, Line)
     drawPath(coatShape, Coat)
     drawPath(coatRight, CoatShade)
-    line("M101,212 L102,280", CoatEdge, 2f)
+    line("M101,212 L105,330", CoatEdge, 2f)
+    line("M56,262 L78,266 M124,266 L146,262", CoatEdge, 2.4f)
     drawCircle(CoatEdge, 3f, Offset(93f, 228f))
-    drawCircle(CoatEdge, 3f, Offset(93f, 254f))
+    drawCircle(CoatEdge, 3f, Offset(94f, 254f))
+    drawCircle(CoatEdge, 3f, Offset(95f, 280f))
     drawPath(neck, SkinShade)
     drawPath(shirtShape, Shirt)
     drawPath(tie, Line)
@@ -128,8 +134,8 @@ private fun DrawScope.drawFace(mood: Mood) {
 private fun DrawScope.drawHands(mood: Mood) {
     when (mood) {
         Mood.READING -> {
-            sleeve("M48,186 C40,216 50,236 74,238")
-            sleeve("M152,186 C160,216 150,236 126,238")
+            leftSleeve("C38,214 46,238 72,238")
+            rightSleeve("C162,214 154,238 128,238")
             drawPath(path("M100,214 C88,206 72,206 60,210 L60,250 C72,246 88,246 100,254 Z"), Night.Light)
             drawPath(path("M100,214 C112,206 128,206 140,210 L140,250 C128,246 112,246 100,254 Z"), Shirt)
             line("M68,219 L92,220 M68,227 L92,228 M68,235 L92,236 M108,220 L132,219 M108,228 L132,227 M108,236 L132,235", HairShade, 1.6f)
@@ -138,53 +144,65 @@ private fun DrawScope.drawHands(mood: Mood) {
             hand(138f, 238f)
         }
         Mood.STERN -> {
-            sleeve("M48,186 C42,212 44,236 52,262")
-            sleeve("M150,184 C176,190 178,166 168,138")
-            padlock(166f, 88f, 1.25f, open = false)
-            hand(167f, 122f)
+            restingArm()
+            padlock(168f, 86f, 1.25f, open = false)
+            rightSleeve("C178,196 180,164 169,134")
+            hand(168f, 121f)
         }
         Mood.KEEN -> {
-            sleeve("M48,186 C42,212 44,236 52,262")
-            sleeve("M150,186 C164,212 156,226 136,222")
-            padlock(130f, 196f, 0.9f, open = true)
-            hand(130f, 224f)
+            restingArm()
+            rightSleeve("C162,214 154,230 136,226")
+            padlock(128f, 196f, 0.9f, open = true)
+            hand(128f, 225f)
         }
         Mood.WORRIED -> {
-            sleeve("M50,186 C38,214 52,226 74,214")
-            sleeve("M150,186 C162,214 148,226 128,214")
-            padlock(101f, 194f, 0.9f, open = true)
-            hand(82f, 212f)
-            hand(120f, 212f)
+            leftSleeve("C38,214 50,230 74,220")
+            rightSleeve("C162,214 150,230 128,220")
+            padlock(101f, 198f, 0.9f, open = true)
+            hand(82f, 217f)
+            hand(120f, 217f)
         }
         Mood.SAD -> {
-            sleeve("M48,186 C42,212 44,236 52,262")
-            sleeve("M152,186 C158,206 158,220 152,234")
-            hand(151f, 242f)
-            padlock(151f, 258f, 0.8f, open = true)
+            restingArm()
+            padlock(152f, 284f, 0.9f, open = true)
+            hand(151f, 266f)
+            rightSleeve("C154,206 154,230 151,254")
         }
         Mood.PLEASED -> {
-            sleeve("M50,186 C38,214 52,228 80,224")
-            sleeve("M150,186 C162,214 148,228 120,224")
-            padlock(100f, 200f, 0.95f, open = false)
-            hand(82f, 222f)
-            hand(119f, 222f)
+            leftSleeve("C38,214 50,232 78,226")
+            rightSleeve("C162,214 150,232 122,226")
+            padlock(100f, 202f, 0.95f, open = false)
+            hand(82f, 224f)
+            hand(119f, 224f)
         }
         Mood.IDLE -> {
-            sleeve("M48,186 C42,212 44,236 52,262")
-            sleeve("M150,186 C164,212 156,230 136,228")
-            padlock(130f, 202f, 0.9f, open = false)
-            hand(130f, 229f)
+            restingArm()
+            rightSleeve("C162,214 154,232 136,229")
+            padlock(128f, 200f, 0.9f, open = false)
+            hand(128f, 228f)
         }
     }
 }
 
+private fun DrawScope.restingArm() {
+    hand(49f, 266f)
+    leftSleeve("C46,206 46,230 49,254")
+}
+
+private fun DrawScope.leftSleeve(curve: String) = sleeve(54f, curve, Coat)
+
+private fun DrawScope.rightSleeve(curve: String) = sleeve(146f, curve, CoatShade)
+
+/** The patch at the shoulder hides the outline there, so the arm grows out of the coat. */
+private fun DrawScope.sleeve(shoulderX: Float, curve: String, color: Color) {
+    val data = "M$shoulderX,180 $curve"
+    line(data, CoatEdge, 25f)
+    line(data, color, 22f)
+    drawCircle(color, 12.6f, Offset(shoulderX, 180f))
+}
+
 private fun DrawScope.line(data: String, color: Color, width: Float) =
     drawPath(path(data), color, style = Stroke(width, cap = StrokeCap.Round, join = StrokeJoin.Round))
-
-private fun DrawScope.sleeve(data: String) {
-    line(data, CoatEdge, 27f)
-    line(data, Coat, 24f)
-}
 
 private fun DrawScope.hand(x: Float, y: Float) {
     drawCircle(SkinShade, 10.5f, Offset(x, y))

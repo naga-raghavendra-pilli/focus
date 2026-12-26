@@ -204,7 +204,7 @@ fun HomeScreen(
         MoonDial(studyMinutes, StudyRules.MIN_MINUTES, StudyRules.MAX_MINUTES, { studyMinutes = it })
         Presets(StudyRules.PRESETS, studyMinutes, StudyRules.MAX_MINUTES) { studyMinutes = it }
         MainButton("Start studying", { onStudy(studyMinutes) }, enabled = canBlock)
-        Silas(Mood.IDLE, 150.dp)
+        Silas(Mood.IDLE, 190.dp)
         return@Night
     }
 
@@ -218,7 +218,7 @@ fun HomeScreen(
         else -> null
     }
     if (app == null || refusal != null) {
-        Silas(Mood.IDLE, 220.dp)
+        Silas(Mood.IDLE, 300.dp)
         Said(refusal.orEmpty())
         return@Night
     }
@@ -355,7 +355,7 @@ private fun SwitchRow(text: String, on: Boolean, onChange: (Boolean) -> Unit) {
 fun StudyScreen(time: Showing, onEndEarly: () -> Unit) = Scene(Night.Study, Color(0xFF05080D), Color(0xFF3B4957)) {
     Spacer(Modifier.height(8.dp))
     Moon(time.fraction, time.clock, "left", track = Color(0xFF1C2735))
-    Silas(Mood.READING, 230.dp)
+    Silas(Mood.READING, 270.dp)
     Said("Good. Now it is quiet.")
     TextButton(onEndEarly) { Text("End early", color = Night.Muted) }
 }
@@ -365,7 +365,7 @@ fun EndEarlyScreen(waitLeftMs: Long, onKeep: () -> Unit, onEnd: (String) -> Unit
     Scene(Night.Study, Color(0xFF05080D), Color(0xFF3B4957)) {
         var typed by rememberSaveable { mutableStateOf("") }
         Title("End early?")
-        Silas(Mood.SAD, 220.dp)
+        Silas(Mood.SAD, 250.dp)
         if (waitLeftMs > 0) {
             Said("Wait ${StudyRules.clock(waitLeftMs)}")
             Text("Then you can type the sentence that ends it.", color = Night.Muted, textAlign = TextAlign.Center)
@@ -389,7 +389,7 @@ fun EndEarlyScreen(waitLeftMs: Long, onKeep: () -> Unit, onEnd: (String) -> Unit
 @Composable
 fun SessionDoneScreen(minutes: Long, todayMinutes: Long, onClose: () -> Unit) = Night {
     Spacer(Modifier.height(16.dp))
-    Silas(Mood.PLEASED, 280.dp)
+    Silas(Mood.PLEASED, 330.dp)
     Title("Session done")
     Text("$minutes minutes studied.", Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineMedium)
     Text("$todayMinutes minutes today.", Modifier.fillMaxWidth(), color = Night.Muted, style = MaterialTheme.typography.titleLarge)
@@ -403,7 +403,7 @@ fun PassScreen(app: String, time: Showing, onFinish: () -> Unit) =
     Scene(Night.Pass, Color(0xFF6F8998), Color(0xFFC9D8E1), Night.Ink) {
         Title("$app is open")
         Moon(time.fraction, time.clock, "left", track = Color(0xFF6F8998))
-        Silas(if (time.lastMinute) Mood.WORRIED else Mood.KEEN, 220.dp)
+        Silas(if (time.lastMinute) Mood.WORRIED else Mood.KEEN, 240.dp)
         if (time.lastMinute) Said("1 minute left")
         MainButton("Finish early", onFinish)
         Text("Unused minutes are kept for later.")
@@ -413,8 +413,8 @@ fun PassScreen(app: String, time: Showing, onFinish: () -> Unit) =
 
 @Composable
 fun BlockScreen(line: String, onGoHome: () -> Unit) = Scene(Night.Block, Color(0xFF24070B), Color(0xFF7A3036)) {
-    Spacer(Modifier.height(40.dp))
-    Silas(Mood.STERN, 300.dp)
+    Spacer(Modifier.height(24.dp))
+    Silas(Mood.STERN, 380.dp)
     Text(line, style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
     Spacer(Modifier.height(8.dp))
     MainButton("Go home", onGoHome)
