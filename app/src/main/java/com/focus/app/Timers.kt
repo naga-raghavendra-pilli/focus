@@ -5,9 +5,11 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import com.focus.core.Countdown
+import com.focus.core.EarlyExit
 import com.focus.core.Moment
 import com.focus.core.PassRules
 import com.focus.core.StudyRules
+import java.time.LocalTime
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 
@@ -34,6 +36,7 @@ object Timers {
         if (study(context) != null) return
         finishPass(context) // Unused pass minutes are kept.
         val store = Store(context)
+        store.finishedMinutes = 0
         store.studyTimer = Countdown.start(StudyRules.clampMinutes(minutes), now(context))
         store.blockingOn = true
         BlockService.start(context)
@@ -47,9 +50,12 @@ object Timers {
         return settle(context, "study", saved, { store.studyTimer = it }) { endStudy(context, saved, true) }
     }
 
+    /** Ends the session only after the full wait and the typed sentence. */
     @Synchronized
-    fun endStudyEarly(context: Context) {
+    fun endStudyEarly(context: Context, askedAtElapsedMs: Long, typed: String): Boolean {
+        if (!EarlyExit.allows(askedAtElapsedMs, SystemClock.elapsedRealtime(), typed)) return false
         study(context)?.let { endStudy(context, it, completed = false) }
+        return true
     }
 
     private fun endStudy(context: Context, timer: Countdown, completed: Boolean) =
@@ -58,7 +64,10 @@ object Timers {
                 .save(StudySession(timer.id, endedAt, timer.totalMs, used, completed))
             synchronized(this) {
                 val store = Store(app)
-                if (store.studyTimer?.id == timer.id) store.studyTimer = null
+                if (store.studyTimer?.id == timer.id) {
+                    store.studyTimer = null
+                    if (completed) store.finishedMinutes = timer.totalMs / 60_000
+                }
             }
             if (completed) Notices.sessionDone(app, timer.totalMs / 60_000)
         }
@@ -72,8 +81,9 @@ object Timers {
             Callable {
                 synchronized(this) {
                     val store = Store(context)
-                    val left = PassRules.minutesLeft(
-                        store.dailyLimit, FocusDatabase.get(context).passUsedTodayMs(),
+                    val left = PassRules.available(
+                        PassRules.minutesLeft(store.dailyLimit, FocusDatabase.get(context).passUsedTodayMs()),
+                        store.hours.minutesOpen(LocalTime.now().toSecondOfDay()),
                     )
                     val allowed = packageName in store.blockList &&
                         PassRules.canStart(minutes, left, study(context) != null, pass(context) != null)

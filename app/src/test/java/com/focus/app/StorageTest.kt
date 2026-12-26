@@ -96,7 +96,24 @@ class StorageTest {
         assertNull(Timers.pass(context))
         assertNotNull(Timers.study(context))
         assertFalse(startPass(5))
-        Timers.endStudyEarly(context)
+
+        val askedAt = SystemClock.elapsedRealtime()
+        assertFalse(Timers.endStudyEarly(context, askedAt, "I choose to stop"))
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(60))
+        assertFalse(Timers.endStudyEarly(context, askedAt, "stop"))
+        assertNotNull(Timers.study(context))
+        assertTrue(Timers.endStudyEarly(context, askedAt, "I choose to stop"))
+        assertNull(Timers.study(context))
+        Timers.awaitSaved()
+        assertEquals(0L, Store(context).finishedMinutes)
+    }
+
+    @Test fun finishedStudyWaitsToBeShown() {
+        Timers.startStudy(context, 25)
+        ShadowSystemClock.advanceBy(Duration.ofMinutes(25))
+        assertNull(Timers.study(context))
+        Timers.awaitSaved()
+        assertEquals(25L, Store(context).finishedMinutes)
     }
 
     @Test fun warnsOnce() {

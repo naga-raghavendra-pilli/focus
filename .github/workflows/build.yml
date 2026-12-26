@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
   actions: read
-concurrency: build
+concurrency: build-${{ github.ref }}
 jobs:
   test:
     runs-on: ubuntu-24.04
@@ -31,6 +31,11 @@ jobs:
           java-version: "21"
       - uses: gradle/actions/setup-gradle@v6
       - run: bash ./gradlew :app:testDebugUnitTest --console=plain
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: screens
+          path: app/build/screens
 
   apk:
     runs-on: ubuntu-24.04
@@ -63,6 +68,7 @@ jobs:
           path: Focus.apk
 
   release:
+    if: github.ref == 'refs/heads/main'
     needs: [test, app-test, apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -74,7 +80,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v0.3.${{ github.run_number }}
+          TAG: v0.4.${{ github.run_number }}
         run: |
           gh run download "$GITHUB_RUN_ID" -n apk
           gh release create "$TAG" Focus.apk --target "$GITHUB_SHA" --title "Focus $TAG" \

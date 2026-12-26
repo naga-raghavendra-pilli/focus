@@ -2,10 +2,11 @@ package com.focus.app
 
 import android.content.Context
 import androidx.core.content.edit
+import com.focus.core.AllowedHours
 import com.focus.core.Countdown
 import com.focus.core.PassRules
 
-/** Small on-device settings for step 1. Room takes over when there are sessions to keep. */
+/** Settings and running timers, on the phone only. Finished sessions are in [FocusDatabase]. */
 class Store(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("focus", Context.MODE_PRIVATE)
 
@@ -44,8 +45,25 @@ class Store(context: Context) {
         get() = prefs.getInt("dailyLimit", PassRules.DEFAULT_LIMIT)
         set(value) = prefs.edit { putInt("dailyLimit", PassRules.clampLimit(value)) }
 
-    /** Newest first: "wall-clock ms|package|ms from opening to cover". */
-    var coverLog: List<String>
-        get() = prefs.getString("coverLog", "").orEmpty().lines().filter { it.isNotBlank() }
-        set(value) = prefs.edit { putString("coverLog", value.take(60).joinToString("\n")) }
+    /** Minutes of a finished study session that Session done has not shown yet, or 0. */
+    var finishedMinutes: Long
+        get() = prefs.getLong("finishedMinutes", 0)
+        set(value) = prefs.edit { putLong("finishedMinutes", value) }
+
+    var hours: AllowedHours
+        get() = AllowedHours(
+            prefs.getBoolean("hoursOn", AllowedHours.DEFAULT.on),
+            prefs.getInt("hoursFrom", AllowedHours.DEFAULT.from),
+            prefs.getInt("hoursUntil", AllowedHours.DEFAULT.until),
+        )
+        set(value) = prefs.edit {
+            putBoolean("hoursOn", value.on)
+            putInt("hoursFrom", value.from)
+            putInt("hoursUntil", value.until)
+        }
+
+    /** Deletes the record of covered apps that the test versions kept. */
+    fun forgetTestLog() {
+        if (prefs.contains("coverLog")) prefs.edit { remove("coverLog") }
+    }
 }

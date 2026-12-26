@@ -67,6 +67,7 @@ class BlockService : Service() {
     override fun onCreate() {
         super.onCreate()
         store = Store(this)
+        store.forgetTestLog()
         reader = UsageEventReader(this)
         cover = Cover(this, ::goHome)
         ContextCompat.registerReceiver(
@@ -167,6 +168,10 @@ class BlockService : Service() {
             return
         }
         val blockList = store.blockList
+        if (blockList.isEmpty()) { // Nothing to block, so no reason to look.
+            cover.hide()
+            return
+        }
         val keep = blockList + home
         if (keep != watched) {
             // Names of unlisted apps were not kept, so look again with the new list.
@@ -189,11 +194,7 @@ class BlockService : Service() {
         }
         val ended = justEnded?.takeIf { it.app == target }
         val line = if (ended != null) "Time is up." else "${Phone.label(this, target)}? Locked up."
-        if (cover.coveredApp != target && cover.show(target, line)) {
-            val shown = System.currentTimeMillis()
-            val delay = shown - (ended?.timer?.endWallMs ?: front[target] ?: shown)
-            store.coverLog = listOf("$shown|$target|$delay") + store.coverLog
-        }
+        cover.show(target, line)
     }
 
     private fun goHome() {

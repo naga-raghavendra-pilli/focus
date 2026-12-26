@@ -1,21 +1,26 @@
 package com.focus.app
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.os.Build
 import android.util.Log
-import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 
-/** The plain full-screen cover for step 1. */
+/** The full-screen cover over a blocked app. */
 class Cover(private val context: Context, private val onGoHome: () -> Unit) {
     private val windows = context.getSystemService(WindowManager::class.java)
     private var view: View? = null
+    private var owner: CoverOwner? = null
     var coveredApp: String? = null
         private set
 
@@ -23,10 +28,18 @@ class Cover(private val context: Context, private val onGoHome: () -> Unit) {
     fun show(packageName: String, message: String): Boolean {
         if (coveredApp == packageName) return true
         hide()
-        val content = build(message)
+        val newOwner = CoverOwner()
+        val content = ComposeView(context).apply {
+            setBackgroundColor(Night.Block.toArgb())
+            setViewTreeLifecycleOwner(newOwner)
+            setViewTreeSavedStateRegistryOwner(newOwner)
+            setContent { FocusTheme { BlockScreen(message, onGoHome) } }
+        }
         return try {
             windows.addView(content, layoutParams())
+            newOwner.move(Lifecycle.State.RESUMED)
             view = content
+            owner = newOwner
             coveredApp = packageName
             true
         } catch (e: RuntimeException) { // Permission withdrawn, or the window was refused.
@@ -43,7 +56,9 @@ class Cover(private val context: Context, private val onGoHome: () -> Unit) {
                 Log.w("Focus", "The cover was already gone", e)
             }
         }
+        owner?.move(Lifecycle.State.DESTROYED)
         view = null
+        owner = null
         coveredApp = null
     }
 
@@ -53,7 +68,8 @@ class Cover(private val context: Context, private val onGoHome: () -> Unit) {
         WindowManager.LayoutParams.MATCH_PARENT,
         WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
         PixelFormat.OPAQUE,
     ).apply {
         title = "Focus cover"
@@ -67,31 +83,20 @@ class Cover(private val context: Context, private val onGoHome: () -> Unit) {
         }
     }
 
-    private fun build(line: String): View {
-        val gap = (24 * context.resources.displayMetrics.density).toInt()
-        val message = TextView(context).apply {
-            text = line
-            textSize = 32f
-            setTextColor(Color.WHITE)
-            gravity = Gravity.CENTER
+    /** Compose needs a lifecycle, which an activity would normally supply. */
+    private class CoverOwner : SavedStateRegistryOwner {
+        private val registry = LifecycleRegistry(this)
+        private val saved = SavedStateRegistryController.create(this)
+        override val lifecycle: Lifecycle get() = registry
+        override val savedStateRegistry: SavedStateRegistry get() = saved.savedStateRegistry
+
+        init {
+            saved.performRestore(null)
+            registry.currentState = Lifecycle.State.CREATED
         }
-        val home = Button(context).apply {
-            text = "Go home"
-            setOnClickListener { onGoHome() }
-        }
-        return LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(gap, gap, gap, gap)
-            setBackgroundColor(Color.parseColor("#3A0D12"))
-            isClickable = true
-            addView(message)
-            addView(
-                home,
-                LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-                ).apply { topMargin = gap },
-            )
+
+        fun move(state: Lifecycle.State) {
+            registry.currentState = state
         }
     }
 }

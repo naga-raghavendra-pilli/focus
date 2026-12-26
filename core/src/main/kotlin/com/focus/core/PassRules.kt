@@ -23,6 +23,9 @@ object PassRules {
     fun minutesLeft(limitMinutes: Int, usedMs: Long): Int =
         ((limitMinutes * 60_000L - usedMs) / 60_000).coerceAtLeast(0).toInt()
 
+    /** Minutes a pass may last, so that it never runs past the allowed hours. */
+    fun available(minutesLeft: Int, hoursOpen: Int?): Int = minOf(minutesLeft, hoursOpen ?: minutesLeft)
+
     fun canStart(minutes: Int, minutesLeft: Int, studying: Boolean, passRunning: Boolean): Boolean =
         !studying && !passRunning && minutes in 1..minutesLeft
 
