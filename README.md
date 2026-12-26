@@ -4,7 +4,7 @@ An Android app that keeps distracting apps closed. Works on Android 10 and newer
 
 No account, ads or analytics. The app has no internet permission, so nothing leaves the phone. To know when to cover an app, it asks Android which app is in front. It never reads screen content, and forgets the name of any app that is not on your block list straight away.
 
-**Status:** step 2 of 4. It covers the apps on your block list, and has a study timer that survives a restart. Timed passes come next.
+**Status:** step 3 of 4. It covers the apps on your block list, and has a study timer and timed passes with a daily limit. The full design comes next.
 
 ## Install
 
@@ -19,4 +19,4 @@ Updates install over the old version and keep your settings.
 
 ## Build
 
-GitHub builds, tests and signs the APK on every push to `main`. The app is in `app/`; the blocking logic, with no Android code, is in `core/`. Run its tests with `./gradlew :core:test`.
+GitHub builds, tests and signs the APK on every push to `main`. The app is in `app/`; the blocking logic, with no Android code, is in `core/`. Run the tests with `./gradlew :core:test :app:testDebugUnitTest`.

@@ -20,6 +20,7 @@ import com.focus.core.BlockPolicy
 import com.focus.core.Countdown
 import com.focus.core.EventWindow
 import com.focus.core.ForegroundTracker
+import com.focus.core.PassRules
 import kotlin.math.abs
 
 /** Looks once a second at which app is in front and covers it if it is on the block list. */
@@ -29,6 +30,9 @@ class BlockService : Service() {
     private var window = EventWindow()
     private var watched: Set<String> = emptySet()
     private var shownStudy: Countdown? = null
+    private var shownPass: RunningPass? = null
+    /** The pass that ran out and whose app may still be in front. */
+    private var justEnded: RunningPass? = null
     private lateinit var store: Store
     private lateinit var reader: UsageEventReader
     private lateinit var cover: Cover
@@ -38,13 +42,14 @@ class BlockService : Service() {
     private val tick = object : Runnable {
         override fun run() {
             try {
-                syncStudy()
+                syncTimers()
                 check()
             } catch (e: RuntimeException) {
                 // One failed look must not end the blocking.
                 Log.e("Focus", "Check failed", e)
             }
-            handler.postDelayed(this, CHECK_EVERY_MS)
+            val left = shownPass?.timer?.remainingMs(Timers.now(this@BlockService))
+            handler.postDelayed(this, PassRules.nextLookIn(left, CHECK_EVERY_MS))
         }
     }
 
@@ -53,7 +58,7 @@ class BlockService : Service() {
             when (intent.action) {
                 Intent.ACTION_SCREEN_OFF -> handler.removeCallbacks(tick)
                 // Re-save the timer's end at once, in case a restart follows.
-                Intent.ACTION_TIME_CHANGED -> syncStudy()
+                Intent.ACTION_TIME_CHANGED -> syncTimers()
                 else -> resume()
             }
         }
@@ -78,12 +83,13 @@ class BlockService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val study = StudyTimer.sync(this)
+        val study = Timers.study(this)
+        val pass = Timers.pass(this)
         try {
             ServiceCompat.startForeground(
                 this,
                 Notices.ONGOING_ID,
-                Notices.ongoing(this, study),
+                Notices.ongoing(this, study, pass),
                 if (Build.VERSION.SDK_INT >= 34) ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE else 0,
             )
         } catch (e: RuntimeException) {
@@ -96,8 +102,7 @@ class BlockService : Service() {
             return START_NOT_STICKY
         }
         running = true
-        shownStudy = study
-        study?.let(::wakeAtEnd)
+        syncTimers()
         if (getSystemService(PowerManager::class.java).isInteractive) resume()
         return START_STICKY
     }
@@ -120,29 +125,39 @@ class BlockService : Service() {
         handler.post(tick)
     }
 
-    /** Keeps the notification and the end alarm in step with the saved timer. */
-    private fun syncStudy() {
-        val study = StudyTimer.sync(this)
-        val shown = shownStudy
-        val same = study?.id == shown?.id &&
-            abs((study?.endWallMs ?: 0) - (shown?.endWallMs ?: 0)) <= 1_000
-        if (same) return
+    /** Keeps the notification, the warning and the end alarm in step with the saved timers. */
+    private fun syncTimers() {
+        val study = Timers.study(this)
+        val pass = Timers.pass(this)
+        val passBefore = shownPass
+        val same = sameTimer(study, shownStudy) && sameTimer(pass?.timer, passBefore?.timer)
         shownStudy = study
-        Notices.update(this, study)
-        study?.let(::wakeAtEnd)
+        shownPass = pass
+        if (passBefore != null && pass == null) {
+            justEnded = passBefore
+            Notices.clearWarning(this)
+        }
+        if (pass != null && Timers.takeWarning(this, pass)) Notices.oneMinuteLeft(this, pass)
+        if (same) return
+        Notices.update(this, study, pass)
+        (study ?: pass?.timer)?.let(::wakeAtEnd)
     }
 
-    private fun wakeAtEnd(study: Countdown) {
+    private fun sameTimer(a: Countdown?, b: Countdown?): Boolean =
+        a?.id == b?.id && abs((a?.endWallMs ?: 0) - (b?.endWallMs ?: 0)) <= 1_000
+
+    /** Only one timer runs at a time, so one alarm is enough. */
+    private fun wakeAtEnd(timer: Countdown) {
         val alarms = getSystemService(AlarmManager::class.java)
         val wake = PendingIntent.getForegroundService(
             this, 0, Intent(this, BlockService::class.java), PendingIntent.FLAG_IMMUTABLE,
         )
         val type = AlarmManager.ELAPSED_REALTIME_WAKEUP
         try {
-            alarms.setExactAndAllowWhileIdle(type, study.endElapsedMs, wake)
+            alarms.setExactAndAllowWhileIdle(type, timer.endElapsedMs, wake)
         } catch (e: SecurityException) {
             Log.w("Focus", "Exact alarms not allowed; the end may be announced late", e)
-            alarms.setAndAllowWhileIdle(type, study.endElapsedMs, wake)
+            alarms.setAndAllowWhileIdle(type, timer.endElapsedMs, wake)
         }
     }
 
@@ -165,12 +180,18 @@ class BlockService : Service() {
         tracker.apply(events, home)
 
         val front = tracker.inFront()
-        val target = BlockPolicy.appToCover(front.keys, blockList, neverBlock)
+        val target = BlockPolicy.appToCover(front.keys, blockList, neverBlock, shownPass?.app)
+        // Once the app is left, opening it again is an ordinary block.
+        if (justEnded?.app !in front.keys) justEnded = null
         if (target == null) {
             cover.hide()
-        } else if (cover.coveredApp != target && cover.show(target)) {
+            return
+        }
+        val ended = justEnded?.takeIf { it.app == target }
+        val line = if (ended != null) "Time is up." else "${Phone.label(this, target)}? Locked up."
+        if (cover.coveredApp != target && cover.show(target, line)) {
             val shown = System.currentTimeMillis()
-            val delay = shown - (front[target] ?: shown)
+            val delay = shown - (ended?.timer?.endWallMs ?: front[target] ?: shown)
             store.coverLog = listOf("$shown|$target|$delay") + store.coverLog
         }
     }

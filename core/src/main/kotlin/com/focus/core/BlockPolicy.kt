@@ -6,5 +6,6 @@ object BlockPolicy {
         inFront: Set<String>,
         blockList: Set<String>,
         neverBlock: Set<String>,
-    ): String? = inFront.firstOrNull { it in blockList && it !in neverBlock }
+        openByPass: String? = null,
+    ): String? = inFront.firstOrNull { it in blockList && it !in neverBlock && it != openByPass }
 }

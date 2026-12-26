@@ -20,6 +20,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - run: bash ./gradlew :core:test --console=plain
 
+  app-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v6
+      - run: bash ./gradlew :app:testDebugUnitTest --console=plain
+
   apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -51,7 +63,7 @@ jobs:
           path: Focus.apk
 
   release:
-    needs: [test, apk]
+    needs: [test, app-test, apk]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -62,7 +74,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: v0.2.${{ github.run_number }}
+          TAG: v0.3.${{ github.run_number }}
         run: |
           gh run download "$GITHUB_RUN_ID" -n apk
           gh release create "$TAG" Focus.apk --target "$GITHUB_SHA" --title "Focus $TAG" \

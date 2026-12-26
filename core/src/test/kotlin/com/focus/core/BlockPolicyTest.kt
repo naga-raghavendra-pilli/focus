@@ -20,6 +20,13 @@ class BlockPolicyTest {
     @Test fun listedAppIsCoveredInSplitScreen() =
         assertEquals("insta", BlockPolicy.appToCover(setOf("maps", "insta"), list, never))
 
+    @Test fun passOpensOnlyItsOwnApp() {
+        val both = setOf("insta", "tube")
+        assertNull(BlockPolicy.appToCover(setOf("insta"), both, never, openByPass = "insta"))
+        assertEquals("tube", BlockPolicy.appToCover(setOf("tube"), both, never, openByPass = "insta"))
+        assertEquals("tube", BlockPolicy.appToCover(both, both, never, openByPass = "insta"))
+    }
+
     @Test fun nothingInFrontMeansNoCover() =
         assertNull(BlockPolicy.appToCover(emptySet(), list, never))
 }

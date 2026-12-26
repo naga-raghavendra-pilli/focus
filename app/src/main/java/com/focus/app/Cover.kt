@@ -20,10 +20,10 @@ class Cover(private val context: Context, private val onGoHome: () -> Unit) {
         private set
 
     /** Returns true if the cover is on screen. */
-    fun show(packageName: String): Boolean {
+    fun show(packageName: String, message: String): Boolean {
         if (coveredApp == packageName) return true
         hide()
-        val content = build(Phone.label(context, packageName))
+        val content = build(message)
         return try {
             windows.addView(content, layoutParams())
             view = content
@@ -67,10 +67,10 @@ class Cover(private val context: Context, private val onGoHome: () -> Unit) {
         }
     }
 
-    private fun build(label: String): View {
+    private fun build(line: String): View {
         val gap = (24 * context.resources.displayMetrics.density).toInt()
         val message = TextView(context).apply {
-            text = "$label? Locked up."
+            text = line
             textSize = 32f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
