@@ -25,6 +25,8 @@ Only install Focus from this repository. [SECURITY.md](SECURITY.md) explains how
 
 GitHub builds, tests and signs the APK on every push to `main`. The app is in `app/`; the blocking logic, with no Android code, is in `core/`. Run the tests with `./gradlew :core:test :app:testDebugUnitTest`.
 
-## Licences of included work
+## Licence
+
+Focus is under the [MIT licence](LICENSE). The work of others that it includes keeps its own licence:
 
 The Barlow Condensed font uses the SIL Open Font License. The AndroidX and Kotlin libraries use the Apache License 2.0. Both texts are in `app/src/main/assets/` and inside the app.
